@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Google MyMap ExtendedData to CSV</title>
+</head>
+<body>
+  <h2>Upload Your KML File</h2>
+  <input type="file" id="kmlFile" accept=".kml" />
+  <button onclick="processKML()">Export CSV</button>
+
+  <script>
+    function processKML() {
+      const fileInput = document.getElementById('kmlFile');
+      const file = fileInput.files[0];
+      if (!file) {
+        alert("Please upload a KML file first.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(e.target.result, "text/xml");
+        const placemarks = xmlDoc.getElementsByTagName("Placemark");
+
+        const allKeys = new Set();
+        const rows = [];
+
+        // First pass: collect all unique ExtendedData keys
+        for (let placemark of placemarks) {
+          const dataElements = placemark.getElementsByTagName("Data");
+          for (let data of dataElements) {
+            const key = data.getAttribute("name");
+            allKeys.add(key);
+          }
+        }
+
+        const headers = ["Name", ...Array.from(allKeys)];
+        rows.push(headers);
+
+        // Second pass: build rows
+        for (let placemark of placemarks) {
+          const name = placemark.getElementsByTagName("name")[0]?.textContent || "Unnamed";
+          const dataElements = placemark.getElementsByTagName("Data");
+          const row = {};
+          row["Name"] = name;
+
+          for (let key of allKeys) {
+            row[key] = "";
+          }
+
+          for (let data of dataElements) {
+            const key = data.getAttribute("name");
+            const value = data.getElementsByTagName("value")[0]?.textContent || "";
+            row[key] = value;
+          }
+
+          rows.push(headers.map(h => `"${row[h] || ""}"`));
+        }
+
+        const csvContent = rows.map(r => r.join(",")).join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "extended_data.csv";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+
+      reader.readAsText(file);
+    }
+  </script>
+</body>
+</html>
